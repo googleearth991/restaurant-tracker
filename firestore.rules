@@ -1,11 +1,46 @@
 rules_version = '2';
+// Restaurant Tracker – Sicherheitsregeln (Version 2)
+// Jeder mit Gruppencode kann eine Bibliothek lesen und bearbeiten.
+// Die Liste ALLER Bibliotheken dürfen nur die Admin-Geräte abrufen.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Jede Gruppe liegt unter ihrem 14-stelligen Code (XXXX-XXXX-XXXX).
-    // Lesen und Schreiben nur mit (anonymer) Anmeldung und nur, wenn man den Code kennt.
-    // Abfragen über alle Gruppen hinweg sind nicht erlaubt.
-    match /groups/{group}/restaurants/{id} {
-      allow read, write: if request.auth != null && group.size() == 14;
+    function signedIn() { return request.auth != null; }
+    // Admin-Geräte: Claude-Admin-Werkzeug und Robins Handy
+    function isAdmin() {
+      return signedIn() && request.auth.uid in [
+        'YFXbd2ucIIfUTgOpfcEESrZouJG2'
+      ];
+    }
+    function validCode(g) { return g.size() == 14; }
+    function groupCreator(g) { return get(/databases/$(database)/documents/groups/$(g)).data.createdBy; }
+
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Admin: alle Restaurants über alle Bibliotheken finden (auch alte Bibliotheken ohne Namen)
+    match /{path=**}/restaurants/{id} {
+      allow list: if isAdmin();
+    }
+
+    match /groups/{g} {
+      allow get: if signedIn() && validCode(g);
+      allow list: if isAdmin();
+      allow create: if signedIn() && validCode(g) && request.resource.data.createdBy == request.auth.uid;
+      allow update: if signedIn() && (request.resource.data.createdBy == resource.data.createdBy || isAdmin());
+      allow delete: if signedIn() && (resource.data.createdBy == request.auth.uid || isAdmin());
+
+      match /members/{uid} {
+        allow read: if signedIn() && validCode(g);
+        allow create, update: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow delete: if signedIn() && (request.auth.uid == uid || isAdmin() || groupCreator(g) == request.auth.uid);
+      }
+
+      match /restaurants/{id} {
+        allow read, write: if signedIn() && validCode(g);
+      }
     }
   }
 }

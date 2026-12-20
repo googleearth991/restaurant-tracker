@@ -3,3 +3,6 @@
 *.log
 desktop.ini
 Thumbs.db
+admin/.token.json
+worker/.wrangler/
+firebase-debug.log

@@ -10,3 +10,6 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: "188994504249",
   appId: "1:188994504249:web:9a6f6b6415ab780d16efe8"
 };
+
+// Cloudflare Worker, der Karten-Kurzlinks (maps.app.goo.gl, maps.apple/p/…) auflöst. Leer = aus.
+export const RESOLVER_URL = "https://rt-maps-resolver.restaurant-tracker-c0800.workers.dev/";
