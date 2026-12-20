@@ -1,7 +1,7 @@
 // Service Worker: macht die App offline startfähig und holt Updates automatisch.
 // App-Dateien: zuerst Netz (frisch von GitHub Pages), bei Funkloch aus dem Cache.
 // Firebase-Bibliothek (versionierte URLs): aus dem Cache, sonst Netz.
-const CACHE = 'rt-v2-2';
+const CACHE = 'rt-v2-3';
 const SHELL = [
   './',
   './index.html',
