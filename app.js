@@ -12,7 +12,7 @@
 
 import { FIREBASE_CONFIG, RESOLVER_URL } from './firebase-config.js';
 
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const TRASH_DAYS = 30;
 const DAY = 86400000;
@@ -603,15 +603,9 @@ function renderOnboarding() {
       <h1>${hasLib ? 'Wie heißt du?' : 'Restaurant Tracker'}</h1>
       <p>${hasLib ? 'Neu in dieser Version: Bei Bewertungen und Notizen steht jetzt, von wem sie sind. Deine Bibliothek bleibt, wie sie ist.' : 'Restaurants sammelt ihr in Bibliotheken. Wer eine anlegt, teilt den Gruppencode mit den anderen.'}</p>
       <div class="field"><label for="onb-name">Dein Name</label><input id="onb-name" value="${esc(S.settings.name)}" placeholder="z. B. Robin" autocomplete="nickname"></div>
-      <div class="field"><label>Deine Karten-App</label><div class="seg" id="onb-maps"><button type="button" data-mp="google" class="${S.settings.maps !== 'apple' ? 'on' : ''}">Google Maps</button><button type="button" data-mp="apple" class="${S.settings.maps === 'apple' ? 'on' : ''}">Apple Karten</button></div></div>
-      ${hasLib ? '<div class="warn hidden" id="lf-err"></div>' : `<div class="field onb-libh"><label>Bibliothek</label></div>${libraryFormHtml('join')}`}
+      ${hasLib ? '<div class="warn hidden" id="lf-err"></div>' : libraryFormHtml('join')}
       <button class="big-rate" id="onb-go">${hasLib ? 'Weiter' : "Los geht's"}</button>
     </div>`;
-  $('#onb-maps').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mp]'); if (!b) return;
-    S.settings.maps = b.dataset.mp; saveSettings();
-    $$('#onb-maps button').forEach((x) => x.classList.toggle('on', x === b));
-  });
   if (hasLib) {
     $('#onb-go').onclick = () => {
       const name = $('#onb-name').value.trim();
