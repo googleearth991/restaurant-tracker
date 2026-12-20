@@ -12,7 +12,7 @@
 
 import { FIREBASE_CONFIG, RESOLVER_URL } from './firebase-config.js';
 
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const TRASH_DAYS = 30;
 const DAY = 86400000;
@@ -1290,6 +1290,7 @@ function hubTransfer() {
         <span class="pick-t"><b>${esc(r.name)}</b><span>${esc([r.cuisine, PRICE[r.price || 0]].filter(Boolean).join(' · ') || (r.status === 'wish' ? 'Wunschliste' : 'Getestet'))}</span></span>
         <span class="box">${icon('check')}</span></button>`; }).join('')}
     </div>
+    <div class="sticky-spacer"></div>
     <div class="sticky-bottom"><button class="big-rate green" data-act="t-run" ${T.sel.size ? '' : 'disabled'}>${T.sel.size} ${T.sel.size === 1 ? 'Restaurant' : 'Restaurants'} ${T.mode === 'move' ? 'verschieben' : 'kopieren'}</button></div>`;
 }
 

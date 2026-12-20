@@ -297,10 +297,11 @@ input[type=range].big::-moz-range-thumb { width: 34px; height: 34px; border-radi
 .box svg.i { width: 16px; height: 16px; stroke-width: 3; opacity: 0; }
 .on > .box, .box.on { background: var(--accent); border-color: var(--accent); }
 .on > .box svg.i, .box.on svg.i { opacity: 1; }
-.sticky-bottom { position: sticky; bottom: calc(var(--tab-h) + var(--safe-b) + 8px); margin-top: 12px; }
-.sticky-bottom .big-rate { box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+.sticky-bottom { position: fixed; left: 0; right: 0; z-index: 15; bottom: calc(var(--tab-h) + var(--safe-b)); padding: 14px 16px 10px; background: linear-gradient(rgba(18,18,18,0), var(--bg) 18px); }
+.sticky-bottom .big-rate { margin: 0 auto; max-width: 640px; display: flex; }
+.sticky-spacer { height: 96px; }
 .big-rate.green { background: var(--accent); }
-.big-rate:disabled { opacity: .4; }
+.big-rate:disabled { background: var(--elev2); color: var(--mute); opacity: 1; }
 .paste-status { margin-top: 8px; font-size: 13px; color: var(--sub); }
 .paste-status.ok { color: var(--accent); }
 .log-meta { color: var(--mute); font-size: 12px; margin-top: 2px; }
