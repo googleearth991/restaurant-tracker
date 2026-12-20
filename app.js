@@ -12,7 +12,7 @@
 
 import { FIREBASE_CONFIG, RESOLVER_URL } from './firebase-config.js';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const TRASH_DAYS = 30;
 const DAY = 86400000;
@@ -577,7 +577,8 @@ function bindLibraryForm(el, onDone) {
     }
     const code = cleanCode($('#lf-code', el).value);
     if (!code) return err('Der Code hat 12 Zeichen, z. B. ABCD-EFGH-JKLM.');
-    if (S.settings.libs.find((l) => l.code === code)) return err('Diese Bibliothek hast du schon.');
+    const known = S.settings.libs.find((l) => l.code === code);
+    if (known) return onDone(code, known.name, false);
     if (!navigator.onLine) return err('Zum Beitreten brauchst du Internet.');
     try {
       const snap = await F.fs.getDocFromServer(gdoc(code));
@@ -594,16 +595,26 @@ function addLibLocal(code, name) {
 
 function renderOnboarding() {
   tabsEl.classList.add('hidden');
-  const needName = !S.settings.name;
+  // Wer schon eine Bibliothek hat (z. B. aus Version 1), wird nur nach dem Namen gefragt
+  const hasLib = S.settings.libs.length > 0;
   appEl.innerHTML = `
     <div class="onb">
       <img class="logo" src="icons/icon-192.png" alt="">
-      <h1>Restaurant Tracker</h1>
-      <p>Restaurants sammelt ihr in Bibliotheken. Wer eine anlegt, teilt den Gruppencode mit den anderen.</p>
-      <div class="field"><label for="onb-name">Dein Name</label><input id="onb-name" value="${esc(S.settings.name)}" placeholder="z. B. Robin" autocomplete="nickname" ${needName ? '' : ''}></div>
-      ${libraryFormHtml('join')}
-      <button class="big-rate" id="onb-go">Los geht's</button>
+      <h1>${hasLib ? 'Wie heißt du?' : 'Restaurant Tracker'}</h1>
+      <p>${hasLib ? 'Neu in dieser Version: Bei Bewertungen und Notizen steht jetzt, von wem sie sind. Deine Bibliothek bleibt, wie sie ist.' : 'Restaurants sammelt ihr in Bibliotheken. Wer eine anlegt, teilt den Gruppencode mit den anderen.'}</p>
+      <div class="field"><label for="onb-name">Dein Name</label><input id="onb-name" value="${esc(S.settings.name)}" placeholder="z. B. Robin" autocomplete="nickname"></div>
+      ${hasLib ? '<div class="warn hidden" id="lf-err"></div>' : libraryFormHtml('join')}
+      <button class="big-rate" id="onb-go">${hasLib ? 'Weiter' : "Los geht's"}</button>
     </div>`;
+  if (hasLib) {
+    $('#onb-go').onclick = () => {
+      const name = $('#onb-name').value.trim();
+      if (!name) { const w = $('#lf-err'); w.textContent = 'Bitte gib deinen Namen ein, so sehen dich die anderen.'; w.classList.remove('hidden'); $('#onb-name').focus(); return; }
+      S.settings.name = name; saveSettings();
+      startApp();
+    };
+    return;
+  }
   const submit = bindLibraryForm(appEl, (code, name, isNew) => {
     addLibLocal(code, name);
     S.settings.active = code; saveSettings();
@@ -1461,7 +1472,7 @@ function hubSettings() {
       <div class="legend-row"><span class="v">Version</span><b>${APP_VERSION}</b></div>
       <div class="legend-row"><span class="v">Synchronisation</span><b>${navigator.onLine ? (S.sync.pending ? `${S.sync.pending} ausstehend` : 'aktuell') : 'offline'}</b></div>
       ${S.sync.error ? `<div class="pad" style="color:var(--danger)">Fehler: ${esc(S.sync.error.code || S.sync.error.message)}</div>` : ''}
-      <div class="legend-row"><span class="v">Geräte-ID</span><span class="muted" style="font-family:ui-monospace,Menlo,Consolas,monospace">${esc(S.me || '')}</span></div>
+      <button class="z-row" data-act="z-copyid"><span class="z-txt"><b>Geräte-ID</b><span style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all">${esc(S.me || '')}</span></span><span class="z-ico">${icon('copy')}</span></button>
       <button class="z-row" data-act="z-reload"><span class="z-txt"><b>Neu laden</b><span>Holt sofort die neueste Version</span></span></button>
     </div>`;
 }
@@ -1549,6 +1560,7 @@ async function hubAction(act, el) {
       break;
     }
     case 'z-reload': location.reload(); break;
+    case 'z-copyid': copyText(S.me, 'Geräte-ID kopiert'); break;
     case 'z-undo-transfer': undoTransfer(); break;
     case 't-target': T.target = el.dataset.code; renderHub(); break;
     case 't-mode': T.mode = el.dataset.m; renderHub(); break;
