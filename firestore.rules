@@ -8,7 +8,8 @@ service cloud.firestore {
     // Admin-Geräte: Claude-Admin-Werkzeug und Robins Handy
     function isAdmin() {
       return signedIn() && request.auth.uid in [
-        'YFXbd2ucIIfUTgOpfcEESrZouJG2'
+        'YFXbd2ucIIfUTgOpfcEESrZouJG2', // Claude-Admin-Werkzeug
+        '2a5zA8QIU4gds5HSjh2Cj3TEh3Z2'  // Robins Handy
       ];
     }
     function validCode(g) { return g.size() == 14; }
