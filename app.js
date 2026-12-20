@@ -12,7 +12,7 @@
 
 import { FIREBASE_CONFIG, RESOLVER_URL } from './firebase-config.js';
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const TRASH_DAYS = 30;
 const DAY = 86400000;
@@ -1395,7 +1395,7 @@ function hubMain(trash, dups) {
       ${hubRow('stats', 'stats', 'Statistik', `${v.filter((r) => r.status === 'tried').length} getestet · ${v.filter((r) => r.status === 'wish').length} auf der Wunschliste`)}
       ${hubRow('legend', 'legend', 'Legende', 'Preisstufen, Bewertung, Symbole')}
       ${dups.length ? hubRow('dups', 'dup', 'Mögliche Dubletten', 'Ähnliche Einträge prüfen und zusammenführen', dups.length) : ''}
-      ${hubRow('history', 'history', 'Historie', trash.length ? `${trash.length} gelöscht · wiederherstellbar` : 'Gelöschte Restaurants', trash.length || '')}
+      ${hubRow('history', 'history', 'Historie', trash.length ? `${trash.length} gelöscht · wiederherstellbar` : 'Gelöschte Restaurants')}
     </div>
     <div class="z-list">
       ${hubRow('backup', 'backup', 'Backup', 'Exportieren und importieren')}
