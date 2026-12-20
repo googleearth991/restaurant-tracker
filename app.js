@@ -12,13 +12,14 @@
 
 import { FIREBASE_CONFIG, RESOLVER_URL } from './firebase-config.js';
 
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.1.0';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const TRASH_DAYS = 30;
 const DAY = 86400000;
 const DEL = Symbol('delete');
 const EUSKIRCHEN = { lat: 50.6604, lng: 6.7873, label: 'Euskirchen' };
 const UNDO_MS = 10 * 60 * 1000;
+const GEO_V = 2; // erhöhen, wenn sich die Standortsuche verbessert: dann wird für alle ohne Standort neu gesucht
 
 // ---------- Hilfen ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -73,6 +74,7 @@ const I = {
   transfer: '<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
   user: '<circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/>',
   shield: '<path d="M12 3.5l7 3v5.5c0 4.3-3 7.4-7 8.5-4-1.1-7-4.2-7-8.5V6.5z"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="8.6" cy="8.6" r="1.1" fill="currentColor"/><circle cx="15.4" cy="15.4" r="1.1" fill="currentColor"/><circle cx="12" cy="12" r="1.1" fill="currentColor"/><circle cx="15.4" cy="8.6" r="1.1" fill="currentColor"/><circle cx="8.6" cy="15.4" r="1.1" fill="currentColor"/>',
   locate: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
 };
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -213,7 +215,7 @@ function parseMapsUrl(u) {
   if (place) {
     try { const [n, a] = splitNameAddr(decodeURIComponent(place[1].replace(/\+/g, ' '))); out.name = n; out.address = a; } catch { /* ignorieren */ }
   }
-  const q = p.get('q') || p.get('query');
+  const q = p.get('q') || p.get('query') || p.get('daddr');
   if (q) {
     if (pair(q) && !out.geo) out.geo = pair(q);
     else if (!out.name && !pair(q)) { const [n, a] = splitNameAddr(q); out.name = n; out.address = out.address || a; }
@@ -435,7 +437,7 @@ async function geoWork() {
   const code = S.settings.active;
   try {
     const todo = S.list.filter((r) => !r.deletedAt && !(r.geo && typeof r.geo.lat === 'number') && (r.address || r.mapsUrl)
-      && (!r.geoTry || now() - r.geoTry > 7 * DAY)).slice(0, 5);
+      && (!r.geoTry || r.geoV !== GEO_V || now() - r.geoTry > 7 * DAY)).slice(0, 5);
     for (const r of todo) {
       if (code !== S.settings.active) break;
       let geo = null; const extra = {};
@@ -447,11 +449,12 @@ async function geoWork() {
           geo = p.geo;
           if (!r.address && p.address) extra.address = p.address;
         }
-        if (!geo && r.address) geo = await geocode(r.address) || await geocode(`${r.name}, ${r.address}`);
+        const addr = r.address || extra.address;
+        if (!geo && addr) geo = await geocode(addr) || await geocode(`${r.name}, ${addr}`);
         if (geo && !r.address && !extra.address) extra.address = await reverseGeocode(geo).catch(() => '') || undefined;
       } catch (e) { console.warn('Geo', e); }
       if (extra.address === undefined) delete extra.address;
-      db.patch(r.id, geo ? { geo, geoTry: now(), ...extra } : { geoTry: now() }, code);
+      db.patch(r.id, geo ? { geo, geoTry: now(), geoV: GEO_V, ...extra } : { geoTry: now(), geoV: GEO_V, ...extra }, code);
     }
   } finally { geoRunning = false; }
 }
@@ -775,6 +778,13 @@ function detailsHtml(r) {
 
 appEl.addEventListener('input', (e) => {
   if (e.target.id === 'search') { S.query = e.target.value; renderList(); }
+  if (e.target.id === 'rnd-r') {
+    R.radius = Number(e.target.value);
+    e.target.style.setProperty('--p', `${((R.radius - 5) / 95) * 100}%`);
+    $('#rnd-rv').textContent = R.radius;
+    const n = randomPool().length;
+    const b = $('[data-act="r-go"]'); if (b) { b.disabled = !n; b.textContent = randomBtnLabel(n); }
+  }
 });
 appEl.addEventListener('click', (e) => {
   const chip = e.target.closest('[data-filter]');
@@ -783,7 +793,7 @@ appEl.addEventListener('click', (e) => {
   const card = e.target.closest('.card');
   const r = card && byId(card.dataset.id);
   if (!actEl) {
-    if (card && r) { S.expanded.has(r.id) ? S.expanded.delete(r.id) : S.expanded.add(r.id); renderList(); }
+    if (card && r) { S.expanded.has(r.id) ? S.expanded.delete(r.id) : S.expanded.add(r.id); render(); }
     return;
   }
   const act = actEl.dataset.act;
@@ -1294,6 +1304,46 @@ function hubTransfer() {
     <div class="sticky-bottom"><button class="big-rate green" data-act="t-run" ${T.sel.size ? '' : 'disabled'}>${T.sel.size} ${T.sel.size === 1 ? 'Restaurant' : 'Restaurants'} ${T.mode === 'move' ? 'verschieben' : 'kopieren'}</button></div>`;
 }
 
+// ---------- Wohin heute? (Zufallsgenerator) ----------
+const R = { list: 'wish', groups: new Set(), radiusOn: false, radius: 25, pick: null };
+function randomPool() {
+  return visible().filter((r) => (R.list === 'both' || r.status === R.list)
+    && (!R.groups.size || R.groups.has(groupOf(r)))
+    && (!R.radiusOn || (() => { const d = distanceOf(r); return d !== null && d <= R.radius; })()));
+}
+const randomBtnLabel = (n) => n ? `Restaurant raussuchen (${n} zur Auswahl)` : 'Kein Restaurant passt';
+function hubRandom() {
+  const base = visible().filter((r) => R.list === 'both' || r.status === R.list);
+  const groups = [...new Set(base.map(groupOf))].sort(groupSort);
+  for (const g of [...R.groups]) if (!groups.includes(g)) R.groups.delete(g);
+  const pool = randomPool();
+  // Das gezogene Restaurant bleibt sichtbar, auch wenn es nach dem Bewerten oder Abhaken nicht mehr zum Filter passt
+  const pick = R.pick && visible().find((r) => r.id === R.pick);
+  const ref = refPoint();
+  return `
+    <div class="sec-h">Aus welcher Liste?</div>
+    <div class="seg">
+      <button data-act="r-list" data-l="wish" class="${R.list === 'wish' ? 'on' : ''}">Wunschliste</button>
+      <button data-act="r-list" data-l="tried" class="${R.list === 'tried' ? 'on' : ''}">Getestet</button>
+      <button data-act="r-list" data-l="both" class="${R.list === 'both' ? 'on' : ''}">Beide</button>
+    </div>
+    <div class="sec-h">Welche Küche?</div>
+    <div class="chips wrap">
+      <button class="chip ${R.groups.size ? '' : 'on'}" data-act="r-group" data-g="Alle">Alle</button>
+      ${groups.map((g) => `<button class="chip ${R.groups.has(g) ? 'on' : ''}" data-act="r-group" data-g="${esc(g)}">${esc(g)}</button>`).join('')}
+    </div>
+    <div class="sec-h">Umkreis</div>
+    <div class="z-list pad">
+      <label class="switch-row" style="padding:0 0 4px;border:0"><span>Nur in der Nähe<small>${ref ? `Gemessen ab ${esc(refLabel())}` : 'Standort unbekannt, siehe Einstellungen'}</small></span><span class="switch"><input type="checkbox" data-act="r-radius" ${R.radiusOn ? 'checked' : ''}><i></i></span></label>
+      ${R.radiusOn ? `
+        <div class="range-val"><span id="rnd-rv">${R.radius}</span><small> km</small></div>
+        <input type="range" class="big" id="rnd-r" min="5" max="100" step="5" value="${R.radius}" style="--p:${((R.radius - 5) / 95) * 100}%" aria-label="Umkreis in Kilometern">
+        <div class="range-ends"><span>5 km</span><span>100 km</span></div>` : ''}
+    </div>
+    <button class="big-rate green" data-act="r-go" ${pool.length ? '' : 'disabled'} style="margin-top:20px">${pick ? 'Nochmal würfeln' : randomBtnLabel(pool.length)}</button>
+    <div id="rnd-result" style="scroll-margin-top:90px">${pick ? `<div class="sec-h">Heute geht's zu</div>${cardHtml(pick)}` : ''}</div>`;
+}
+
 // ---------- Zentrale ----------
 function findDuplicates() {
   const items = visible(); const pairs = [];
@@ -1322,6 +1372,7 @@ function renderHub() {
     backup: ['Backup', hubBackup],
     settings: ['Einstellungen', hubSettings],
     transfer: ['Übertragen', hubTransfer],
+    random: ['Wohin heute?', hubRandom],
     admin: ['Alle Bibliotheken', hubAdmin],
   };
   if (S.zView !== 'main' && !S.zClose) S.zView = 'main';
@@ -1348,6 +1399,7 @@ function hubMain(trash, dups) {
     </div>
     <div class="z-list">
       ${hubRow('backup', 'backup', 'Backup', 'Exportieren und importieren')}
+      ${hubRow('random', 'dice', 'Wohin heute?', 'Zufälliges Restaurant aus euren Listen')}
       ${hubRow('settings', 'settings', 'Einstellungen', 'Name, Bibliotheken, Standort, Karten-App')}
     </div>`;
 }
@@ -1563,6 +1615,22 @@ async function hubAction(act, el) {
     case 'z-reload': location.reload(); break;
     case 'z-copyid': copyText(S.me, 'Geräte-ID kopiert'); break;
     case 'z-undo-transfer': undoTransfer(); break;
+    case 'r-list': R.list = el.dataset.l; R.pick = null; renderHub(); break;
+    case 'r-group': {
+      const g = el.dataset.g;
+      if (g === 'Alle') R.groups.clear(); else R.groups.has(g) ? R.groups.delete(g) : R.groups.add(g);
+      R.pick = null; renderHub(); break;
+    }
+    case 'r-radius': R.radiusOn = !R.radiusOn; R.pick = null; renderHub(); break;
+    case 'r-go': {
+      const pool = randomPool();
+      if (!pool.length) break;
+      const others = pool.length > 1 ? pool.filter((x) => x.id !== R.pick) : pool;
+      R.pick = others[Math.floor(Math.random() * others.length)].id;
+      renderHub();
+      setTimeout(() => $('#rnd-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30);
+      break;
+    }
     case 't-target': T.target = el.dataset.code; renderHub(); break;
     case 't-mode': T.mode = el.dataset.m; renderHub(); break;
     case 't-all': {
